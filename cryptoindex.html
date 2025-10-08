@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="bg">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Mafia Markets — Dashboard</title>
+
+<!-- Fonts -->
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;900&display=swap" rel="stylesheet">
+
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+  :root{
+    --bg:#0b0f14;
+    --card:#0f1720;
+    --muted:#9aa5b1;
+    --glass: rgba(255,255,255,0.04);
+    --accent:#06b6d4; /* cyan-ish */
+    --green:#4ade80;
+    --red:#fb7185;
+    --glass-blur: 12px;
+    --radius:16px;
+  }
+  *{box-sizing:border-box;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial;}
+  body{margin:0;background:linear-gradient(180deg,#071019 0%, #07111a 60%);color:#e6eef3;min-height:100vh;}
+  .container{max-width:1200px;margin:28px auto;padding:20px;}
+  header{display:flex;align-items:center;justify-content:space-between;padding:12px 0}
+  .brand{display:flex;gap:12px;align-items:center}
+  .logo{
+    width:56px;height:56px;border-radius:12px;background:linear-gradient(135deg,#0ea5a4,#06b6d4);
+    display:flex;align-items:center;justify-content:center;font-weight:900;color:#041014;font-size:18px;box-shadow:0 6px 18px rgba(3,7,10,0.6);
+  }
+  h1{margin:0;font-size:20px}
+  .subtitle{color:var(--muted);font-size:13px}
+  nav{display:flex;gap:10px}
+  .tab{padding:8px 12px;border-radius:12px;color:var(--muted);cursor:pointer;transition:all .18s}
+  .tab.active{background:rgba(255,255,255,0.03);color:#fff;box-shadow:0 4px 10px rgba(6,182,212,0.08)}
+  .top-row{display:grid;grid-template-columns:1fr 420px;gap:20px;margin-top:22px}
+  /* main card */
+  .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:var(--radius);padding:18px;backdrop-filter: blur(var(--glass-blur));box-shadow:0 10px 30px rgba(2,6,10,0.6)}
+  .market-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .market-stats{display:flex;gap:12px;align-items:center}
+  .pill{background:var(--glass);padding:8px 12px;border-radius:999px;color:var(--muted);font-weight:600}
+  /* coins table */
+  .coins-table{margin-top:16px;border-radius:12px;overflow:hidden}
+  table{width:100%;border-collapse:collapse}
+  thead{background:rgba(255,255,255,0.02)}
+  th,td{padding:12px 14px;font-size:14px;text-align:left}
+  tr{border-bottom:1px solid rgba(255,255,255,0.03)}
+  .coin-name{display:flex;align-items:center;gap:12px}
+  .coin-logo{width:36px;height:36px;border-radius:8px;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden}
+  .small-chart{width:120px;height:36px}
+  .price-change.pos{color:var(--green);font-weight:700}
+  .price-change.neg{color:var(--red);font-weight:700}
+  /* right column */
+  .right-col{display:flex;flex-direction:column;gap:12px}
+  .big-chart-wrap{height:330px}
+  .ai-box{min-height:120px}
+  .news-list{max-height:220px;overflow:auto;margin-top:8px}
+  .news-item{padding:10px;border-radius:10px;background:rgba(255,255,255,0.02);margin-bottom:8px}
+  .donate{display:inline-block;padding:10px 14px;background:#ffb020;color:#071014;border-radius:10px;font-weight:700;text-decoration:none}
+  /* footer badges */
+  .meta{display:flex;gap:10px;color:var(--muted);font-size:13px;margin-top:12px;align-items:center}
+  /* responsive */
+  @media (max-width:980px){
+    .top-row{grid-template-columns:1fr}
+    .right-col{order:2}
+  }
+  /* animations */
+  .fade-in{animation:fadeIn .45s ease both}
+  @keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  .sparkline-canvas{display:block}
+  /* clickable row */
+  tr.clickable{cursor:pointer;transition:background .12s}
+  tr.clickable:hover{background:rgba(255,255,255,0.01)}
+  /* search */
+  .search{display:flex;gap:8px;align-items:center}
+  .search input{background:transparent;border:1px solid rgba(255,255,255,0.04);padding:8px 12px;border-radius:10px;color:#e6eef3}
+</style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="logo">MM</div>
+        <div>
+          <h1>Mafia Markets</h1>
+          <div class="subtitle">Real-time crypto intelligence — AI-ready</div>
+        </div>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:12px">
+        <nav id="nav">
+          <div class="tab active" data-page="home">Home</div>
+          <div class="tab" data-page="coins">Coins</div>
+          <div class="tab" data-page="news">News</div>
+          <div class="tab" data-page="portfolio">Portfolio</div>
+          <div class="tab" data-page="settings">Settings</div>
+        </nav>
+        <a class="donate" href="https://buymeacoffee.com/yourname" target="_blank">☕ Donate</a>
+      </div>
+    </header>
+
+    <!-- PAGES -->
+    <div id="pages" class="fade-in">
+      <!-- HOME -->
+      <section id="home" class="page">
+        <div class="top-row">
+          <div class="card">
+            <div class="market-head">
+              <div>
+                <div style="display:flex;gap:10px;align-items:center">
+                  <div style="font-weight:700;font-size:16px">Market Overview</div>
+                  <div id="marketMood" class="pill">Loading mood...</div>
+                </div>
+                <div class="meta">
+                  <div id="totalCap">Market Cap: —</div>
+                  <div id="volume24">24h Volume: —</div>
+                </div>
+              </div>
+              <div class="search">
+                <div class="pill" id="liveStatus">Live</div>
+                <input id="searchInput" placeholder="Search coin..." />
+              </div>
+            </div>
+
+            <div class="coins-table" id="coinsWrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Coin</th>
+                    <th>Price</th>
+                    <th>24h</th>
+                    <th>Chart</th>
+                    <th>Market Cap</th>
+                  </tr>
+                </thead>
+                <tbody id="coinTableBody">
+                  <!-- rows injected -->
+                </tbody>
+              </table>
+            </div>
+
+            <div class="meta" style="justify-content:space-between">
+              <div>Data via CoinGecko • No KYC</div>
+              <div id="lastUpdated">Updated: —</div>
+            </div>
+          </div>
+
+          <!-- RIGHT COL -->
+          <aside class="right-col">
+            <div class="card big-chart-wrap">
+              <div style="display:flex;justify-content:space-between;align-items:center">
+                <div style="font-weight:700">Selected Coin</div>
+                <div id="selectedCoinName" style="color:var(--muted)">—</div>
+              </div>
+              <canvas id="bigChart" style="width:100%;height:260px;margin-top:12px"></canvas>
+            </div>
+
+            <div class="card ai-box">
+              <div style="display:flex;justify-content:space-between;align-items:center">
+                <div style="font-weight:700">AI Overview</div>
+                <div class="pill" id="aiStatus">AI: idle</div>
+              </div>
+              <div id="aiOverviewText" style="margin-top:10px;color:var(--muted)">
+                Press a coin to generate AI summary here. (Later: auto-update via News + AI)
+              </div>
+            </div>
+
+            <div class="card">
+              <div style="display:flex;justify-content:space-between;align-items:center">
+                <div style="font-weight:700">Latest News</div>
+                <div class="pill">Curated</div>
+              </div>
+              <div class="news-list" id="newsList">
+                <div class="news-item">No news yet — hook News API to populate.</div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- COINS PAGE -->
+      <section id="coins" class="page" style="display:none">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div style="font-weight:700">All Coins (Top 250)</div>
+            <div class="pill">Data: CoinGecko</div>
+          </div>
+          <div id="allCoinsWrap" style="margin-top:12px">Load coins from API...</div>
+        </div>
+      </section>
+
+      <!-- NEWS PAGE -->
+      <section id="news" class="page" style="display:none">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div style="font-weight:700">News Center</div>
+            <div class="pill">Integrate News APIs</div>
+          </div>
+          <div id="newsCenter" style="margin-top:12px">Hook NewsData/CryptoPanic to populate here.</div>
+        </div>
+      </section>
+
+      <!-- PORTFOLIO PAGE -->
+      <section id="portfolio" class="page" style="display:none">
+        <div class="card">
+          <div style="font-weight:700">Portfolio (local)</div>
+          <div style="margin-top:12px;color:var(--muted)">
+            Add your holdings locally (stored in browser). No KYC, no servers.
+          </div>
+          <div style="margin-top:12px;display:flex;gap:8px">
+            <input id="pfCoin" placeholder="Coin id (eg. bitcoin)" style="padding:8px;border-radius:10px;background:transparent;border:1px solid rgba(255,255,255,0.04);color:#fff"/>
+            <input id="pfAmount" placeholder="Amount (eg. 0.12)" style="padding:8px;border-radius:10px;background:transparent;border:1px solid rgba(255,255,255,0.04);color:#fff"/>
+            <button id="pfAdd" class="pill">Add</button>
+          </div>
+          <div id="portfolioList" style="margin-top:12px"></div>
+        </div>
+      </section>
+
+      <!-- SETTINGS -->
+      <section id="settings" class="page" style="display:none">
+        <div class="card">
+          <div style="font-weight:700">Settings</div>
+          <div style="margin-top:12px;color:var(--muted)">Theme, AI provider and Donate link</div>
+          <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+            <select id="aiProvider" style="padding:8px;border-radius:10px;background:transparent;border:1px solid rgba(255,255,255,0.04);color:#fff">
+              <option value="openai">OpenAI (recommended)</option>
+              <option value="cohere">Cohere</option>
+              <option value="hf">HuggingFace</option>
+            </select>
+            <input id="donateLink" placeholder="BuyMeACoffee link" style="padding:8px;border-radius:10px;background:transparent;border:1px solid rgba(255,255,255,0.04);color:#fff" />
+            <button id="saveSettings" class="pill">Save</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+<script>
+/* ---------- Globals ---------- */
+const COIN_LIMIT = 20; // top N
+let coins = []; // array of current coins
+let selectedCoin = null;
+let bigChart = null;
+let sparklineCharts = {}; // map coinId -> chart
+
+/* ---------- helpers ---------- */
+const fmt = n => {
+  if (n === null || n === undefined) return '—';
+  if (Math.abs(n) >= 1e9) return '$' + (n/1e9).toFixed(2) + 'B';
+  if (Math.abs(n) >= 1e6) return '$' + (n/1e6).toFixed(2) + 'M';
+  if (Math.abs(n) >= 1e3) return '$' + (n/1e3).toFixed(2) + 'K';
+  return '$' + n.toLocaleString();
+}
+const pct = v => (v===null? '—' : v.toFixed(2) + '%');
+
+function setMarketMood(score){
+  const el = document.getElementById('marketMood');
+  el.textContent = score;
+  if(score.toLowerCase().includes('bull')) el.style.background = 'linear-gradient(90deg, rgba(34,197,94,0.12), rgba(16,185,129,0.06))';
+  else if(score.toLowerCase().includes('bear')) el.style.background = 'linear-gradient(90deg, rgba(239,68,68,0.06), rgba(251,113,133,0.04))';
+  else el.style.background = 'var(--glass)';
+}
+
+/* ---------- API calls ---------- */
+async function fetchTopCoins(){
+  try{
+    const url = `https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=${COIN_LIMIT}&page=1&sparkline=true&price_change_percentage=24h`;
+    const r = await fetch(url);
+    const data = await r.json();
+    coins = data;
+    renderCoinTable();
+    updateMarketMeta();
+    document.getElementById('lastUpdated').textContent = 'Updated: ' + new Date().toLocaleTimeString();
+  }catch(err){
+    console.error('coin fetch err', err);
+  }
+}
+
+async function fetchCoinMarketChart(id, days=7){
+  const url = `https://api.coingecko.com/api/v3/coins/${id}/market_chart?vs_currency=usd&days=${days}`;
+  const r = await fetch(url);
+  const d = await r.json();
+  return d.prices.map(p => ({t: p[0], v: p[1]}));
+}
+
+/* ---------- Render functions ---------- */
+function renderCoinTable(){
+  const tbody = document.getElementById('coinTableBody');
+  tbody.innerHTML = '';
+  coins.forEach((c, idx) => {
+    const tr = document.createElement('tr');
+    tr.className = 'clickable';
+    tr.dataset.coinId = c.id;
+    tr.innerHTML = `
+      <td>
+        <div class="coin-name">
+          <div class="coin-logo"><img src="${c.image}" alt="${c.symbol}" style="width:36px;height:36px;object-fit:contain"/></div>
+          <div>
+            <div style="font-weight:700">${c.name}</div>
+            <div style="color:var(--muted);font-size:13px">${c.symbol.toUpperCase()}</div>
+          </div>
+        </div>
+      </td>
+      <td style="font-weight:700">$${Number(c.current_price).toLocaleString()}</td>
+      <td class="${c.price_change_percentage_24h >= 0 ? 'price-change pos' : 'price-change neg'}">${pct(c.price_change_percentage_24h)}</td>
+      <td><canvas id="spark-${c.id}" class="small-chart sparkline-canvas"></canvas></td>
+      <td style="color:var(--muted)">${fmt(c.market_cap)}</td>
+    `;
+    tr.addEventListener('click', ()=>selectCoin(c.id));
+    tbody.appendChild(tr);
+
+    // create sparkline after DOM appended
+    setTimeout(()=>renderSparkline(c), 50);
+  });
+}
+
+function renderSparkline(coin){
+  try{
+    const ctx = document.getElementById(`spark-${coin.id}`).getContext('2d');
+    const data = coin.sparkline_in_7d?.price || [];
+    const color = coin.price_change_percentage_24h >= 0 ? getComputedStyle(document.documentElement).getPropertyValue('--green').trim() : getComputedStyle(document.documentElement).getPropertyValue('--red').trim();
+    if(sparklineCharts[coin.id]) sparklineCharts[coin.id].destroy();
+    sparklineCharts[coin.id] = new Chart(ctx, {
+      type:'line',
+      data:{labels:data.map((_,i)=>i), datasets:[{data, borderWidth:1, borderColor: color || '#4ade80', backgroundColor:'transparent', pointRadius:0, tension:0.3}]},
+      options:{animation:false, responsive:true, maintainAspectRatio:false, elements:{line:{borderWidth:1}}, plugins:{legend:{display:false}}, scales:{x:{display:false}, y:{display:false}}
+    });
+  }catch(e){console.warn('spark err', e)}
+}
+
+/* ---------- Big chart ---------- */
+async function selectCoin(id){
+  const coin = coins.find(c => c.id===id);
+  if(!coin) return;
+  selectedCoin = coin;
+  document.getElementById('selectedCoinName').textContent = coin.name + ' • ' + coin.symbol.toUpperCase();
+  document.getElementById('aiStatus').textContent = 'AI: generating...';
+  // fetch chart data
+  const pricePoints = await fetchCoinMarketChart(id, 30); // 30 days
+  const labels = pricePoints.map(p => new Date(p.t).toLocaleDateString());
+  const values = pricePoints.map(p => p.v);
+  const up = values[values.length-1] - values[0];
+  const color = up >= 0 ? getComputedStyle(document.documentElement).getPropertyValue('--green').trim() : getComputedStyle(document.documentElement).getPropertyValue('--red').trim();
+
+  // create chart
+  const ctx = document.getElementById('bigChart').getContext('2d');
+  if(bigChart) bigChart.destroy();
+  bigChart = new Chart(ctx, {
+    type:'line',
+    data:{
+      labels,
+      datasets:[{
+        label: coin.name,
+        data: values,
+        borderColor: color,
+        backgroundColor: (color==='var(--green)'? 'rgba(74,222,128,0.08)' : 'rgba(251,113,133,0.06)'),
+        tension:0.25,
+        pointRadius:0
+      }]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{display:false}},
+      scales:{x:{display:false}, y:{grid:{color:'rgba(255,255,255,0.03)'}}}
+    }
+  });
+
+  // AI Overview placeholder - later connect with actual news + AI
+  const aiBox = document.getElementById('aiOverviewText');
+  aiBox.textContent = `Generating summary for ${coin.name}...`;
+  // Simulate AI: summarise based on basic heuristics (for now)
+  setTimeout(()=>{
+    const pct24 = coin.price_change_percentage_24h;
+    const sentiment = pct24 > 3 ? 'Bullish' : pct24 < -3 ? 'Bearish' : 'Neutral';
+    aiBox.innerHTML = `<strong>${coin.name} — ${sentiment}</strong><br/>
+      Price: $${Number(coin.current_price).toLocaleString()} • 24h: ${pct(coin.price_change_percentage_24h)} • Market Cap: ${fmt(coin.market_cap)}<br/>
+      Quick take: ${sentiment==='Bullish' ? 'Increasing buying pressure and positive momentum.' : sentiment==='Bearish' ? 'Selling pressure detected; watch support levels.' : 'Mixed signals; monitor volume and major news.'}
+      `;
+    document.getElementById('aiStatus').textContent = 'AI: ready';
+  }, 700); // simulate short processing
+}
+
+/* ---------- market meta ---------- */
+function updateMarketMeta(){
+  const total = coins.reduce((s,c)=>s+(c.market_cap||0),0);
+  const vol = coins.reduce((s,c)=>s+(c.total_volume||0),0);
+  document.getElementById('totalCap').textContent = 'Market Cap: ' + fmt(total);
+  document.getElementById('volume24').textContent = '24h Volume: ' + fmt(vol);
+  // simple market mood
+  const avgChange = coins.reduce((s,c)=>s+(c.price_change_percentage_24h||0),0)/coins.length;
+  const mood = avgChange > 0.5 ? 'Bullish' : avgChange < -0.5 ? 'Bearish' : 'Neutral';
+  setMarketMood(mood);
+}
+
+/* ---------- SPA nav ---------- */
+document.getElementById('nav').addEventListener('click', (e)=>{
+  const t = e.target.closest('.tab');
+  if(!t) return;
+  document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+  t.classList.add('active');
+  const page = t.dataset.page;
+  document.querySelectorAll('.page').forEach(p=>p.style.display='none');
+  document.getElementById(page).style.display = 'block';
+});
+
+/* ---------- search filter ---------- */
+document.getElementById('searchInput').addEventListener('input', (e)=>{
+  const q = e.target.value.toLowerCase();
+  document.querySelectorAll('#coinTableBody tr').forEach(tr=>{
+    const txt = tr.innerText.toLowerCase();
+    tr.style.display = txt.includes(q) ? '' : 'none';
+  });
+});
+
+/* ---------- Portfolio (local) ---------- */
+const portfolio = JSON.parse(localStorage.getItem('mm_portfolio') || '[]');
+function renderPortfolio(){
+  const wrap = document.getElementById('portfolioList');
+  if(portfolio.length===0){ wrap.innerHTML = '<div style="color:var(--muted)">No holdings yet.</div>'; return; }
+  wrap.innerHTML = portfolio.map(p => `<div style="padding:8px;background:rgba(255,255,255,0.02);border-radius:10px;margin-bottom:8px">
+    <strong>${p.coin}</strong> • ${p.amount}
+  </div>`).join('');
+}
+document.getElementById('pfAdd').addEventListener('click', ()=>{
+  const coin = document.getElementById('pfCoin').value.trim();
+  const amt = parseFloat(document.getElementById('pfAmount').value.trim());
+  if(!coin || isNaN(amt)) return alert('Enter coin id and amount');
+  portfolio.push({coin,amount:amt});
+  localStorage.setItem('mm_portfolio', JSON.stringify(portfolio));
+  renderPortfolio();
+  document.getElementById('pfCoin').value='';document.getElementById('pfAmount').value='';
+});
+
+/* ---------- settings save ---------- */
+document.getElementById('saveSettings').addEventListener('click', ()=>{
+  const prov = document.getElementById('aiProvider').value;
+  const donate = document.getElementById('donateLink').value;
+  localStorage.setItem('mm_settings', JSON.stringify({prov,donate}));
+  alert('Saved settings');
+});
+
+/* ---------- init ---------- */
+(async function init(){
+  renderPortfolio();
+  // load coins first
+  await fetchTopCoins();
+  // select first coin by default
+  if(coins.length>0) selectCoin(coins[0].id);
+  // refresh every 60 sec
+  setInterval(fetchTopCoins, 60000);
+})();
+</script>
+</body>
+</html>
